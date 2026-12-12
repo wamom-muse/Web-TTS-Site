@@ -1,0 +1,1377 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>読み上げ生成サイト</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#edf0f4; --panel:#ffffff; --panel2:#f4f6f9; --ink:#17202b; --muted:#5b6b7c;
+    --line:#d8e0e9; --accent:#0b7a68; --accent-ink:#ffffff; --accent-soft:#e2f2ee;
+    --warn:#b3540a; --warn-soft:#fdf0e2; --bad:#b3261e; --bad-soft:#fdecea;
+    --ok:#0b7a68; --shadow:0 1px 2px rgba(23,32,43,.06),0 10px 30px rgba(23,32,43,.07);
+    --radius:16px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#10151c; --panel:#1a222d; --panel2:#141b24; --ink:#e8eef5; --muted:#9db0c3;
+      --line:#2c3947; --accent:#2bb79b; --accent-ink:#06231c; --accent-soft:#12352e;
+      --warn:#f0a35e; --warn-soft:#3a2a18; --bad:#ff8a80; --bad-soft:#3d1f1d;
+      --ok:#2bb79b; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Noto Sans JP","Hiragino Kaku Gothic ProN","Yu Gothic UI",system-ui,sans-serif;
+    line-height:1.65;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button,select,input,textarea{font:inherit;color:inherit}
+  button,select,input[type="text"],input[type="url"]{min-height:44px}
+  button{cursor:pointer}
+  button:disabled{cursor:not-allowed;opacity:.45}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 40px}
+
+  /* ---------- top strip ---------- */
+  .topbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:4px 2px 16px}
+  .topbar .lead{font-size:15px;color:var(--muted);margin:0;flex:1 1 260px}
+  .topbar .lead strong{color:var(--ink)}
+  .wave{display:flex;align-items:center;gap:3px;height:26px;flex:none}
+  .wave i{display:block;width:4px;border-radius:2px;background:var(--accent);opacity:.85}
+  .status{
+    display:inline-flex;align-items:center;gap:8px;flex:0 1 auto;max-width:100%;
+    background:var(--panel);border:1px solid var(--line);border-radius:999px;
+    padding:6px 14px 6px 12px;font-size:13px;font-weight:700;box-shadow:var(--shadow);
+  }
+  .status #api-status-text{min-width:0;overflow-wrap:anywhere}
+  .status .dot{width:10px;height:10px;border-radius:50%;background:#9aa9ba;flex:none}
+  .status.ok .dot{background:var(--ok)}
+  .status.ng .dot{background:var(--bad)}
+  .status.checking .dot{animation:pulse 1.1s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.25}}
+  @media (prefers-reduced-motion:reduce){.status.checking .dot{animation:none}}
+  .status button{
+    min-height:32px;border:none;background:none;color:var(--accent);
+    font-size:13px;font-weight:700;padding:2px 4px;text-decoration:underline;text-underline-offset:3px;
+  }
+
+  /* ---------- layout ---------- */
+  .grid{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
+  @media (min-width:920px){.grid{grid-template-columns:minmax(0,6fr) minmax(0,5fr)}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px}
+  .panel h2{font-size:16px;font-weight:900;margin:0 0 4px;letter-spacing:.02em}
+  .panel .sub{font-size:13px;color:var(--muted);margin:0 0 16px}
+
+  label.field{display:block;font-size:13px;font-weight:700;margin:0 0 6px}
+  .speaker-row{display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:16px}
+  @media (min-width:560px){.speaker-row{grid-template-columns:1fr 1fr}}
+  select{
+    width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
+    background:var(--panel2);font-size:15px;
+  }
+  .sample-row{
+    display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+    background:var(--accent-soft);border-radius:12px;padding:12px 14px;margin-bottom:18px;
+  }
+  .sample-row .sample-text{font-size:15px;font-weight:700;flex:1 1 200px}
+  .sample-row .sample-label{font-size:12px;font-weight:700;color:var(--accent);display:block}
+
+  textarea{
+    width:100%;min-height:168px;resize:vertical;padding:14px;
+    border:1px solid var(--line);border-radius:12px;background:var(--panel2);
+    font-size:16px;line-height:1.8;
+  }
+  textarea:focus,select:focus,input:focus{outline:2px solid var(--accent);outline-offset:1px}
+  .counter-row{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;margin:8px 2px 0;font-size:13px;color:var(--muted)}
+  .counter-row .num{font-family:"JetBrains Mono",monospace;font-weight:600;color:var(--ink)}
+  .counter-row .over{color:var(--bad);font-weight:700}
+
+  .preview{margin-top:14px}
+  .preview h3{font-size:13px;font-weight:700;margin:0 0 8px;color:var(--muted)}
+  .preview ol{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:240px;overflow-y:auto}
+  .preview li{
+    display:flex;gap:10px;align-items:baseline;background:var(--panel2);
+    border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:14px;
+  }
+  .preview li .idx{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--muted);flex:none}
+  .preview li .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+  .preview li .chars{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--muted);flex:none}
+  .preview li.excess{border-color:var(--bad);background:var(--bad-soft)}
+  .preview .empty{font-size:13px;color:var(--muted);margin:0}
+
+  .notice{border-radius:12px;padding:12px 14px;font-size:14px;margin-top:14px;display:none}
+  .notice.show{display:block}
+  .notice.warn{background:var(--warn-soft);color:var(--warn);font-weight:700}
+  .notice.bad{background:var(--bad-soft);color:var(--bad);font-weight:700}
+
+  #turnstile-box{margin-top:14px;display:none}
+  #turnstile-box.show{display:block}
+
+  .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+  .btn{
+    border:1px solid var(--line);background:var(--panel);border-radius:12px;
+    padding:10px 20px;font-size:15px;font-weight:700;min-height:48px;
+    display:inline-flex;align-items:center;gap:8px;justify-content:center;
+  }
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);flex:1 1 180px;font-size:16px}
+  .btn.danger{color:var(--bad);border-color:var(--bad)}
+  .btn.small{min-height:40px;padding:7px 14px;font-size:14px;border-radius:10px}
+  .btn.icon-only{width:44px;padding:0;flex:none}
+  .btn svg{flex:none}
+
+  /* ---------- output ---------- */
+  .player{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px}
+  .player .speed{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--muted)}
+  .player .speed select{width:auto;min-height:44px;padding:8px 10px;font-size:14px}
+  .progress-wrap{margin:0 0 14px;display:none}
+  .progress-wrap.show{display:block}
+  .progress-meta{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px}
+  .progress-meta .num{font-family:"JetBrains Mono",monospace;font-weight:600;color:var(--ink)}
+  .progress{height:10px;border-radius:5px;background:var(--panel2);border:1px solid var(--line);overflow:hidden}
+  .progress i{display:block;height:100%;width:0;background:var(--accent);border-radius:5px;transition:width .3s ease}
+  @media (prefers-reduced-motion:reduce){.progress i{transition:none}}
+
+  .items{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  .item{
+    display:flex;gap:12px;align-items:flex-start;background:var(--panel2);
+    border:1px solid var(--line);border-radius:12px;padding:12px 14px;
+  }
+  .item.playing{border-color:var(--accent);background:var(--accent-soft)}
+  .item .idx{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--muted);padding-top:4px;flex:none}
+  .item .body{flex:1;min-width:0}
+  .item .txt{font-size:15px;overflow-wrap:anywhere}
+  .item .meta{font-size:12px;color:var(--muted);margin-top:2px;display:flex;flex-wrap:wrap;gap:4px 10px}
+  .badge{font-weight:700}
+  .badge.done{color:var(--ok)} .badge.err{color:var(--bad)} .badge.wait{color:var(--warn)}
+  .item .row-btns{display:flex;gap:6px;flex:none}
+  .items-empty{color:var(--muted);font-size:14px;margin:0;padding:18px 4px;text-align:center}
+
+  .download-row{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px}
+  .download-row .btn{flex:1 1 200px}
+
+  /* ---------- history / footer / admin ---------- */
+  .history{margin-top:16px}
+  .history ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  .history li{display:flex;gap:10px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px}
+  .history .h-txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .history .h-meta{font-size:12px;color:var(--muted);flex:none;font-family:"JetBrains Mono",monospace}
+
+  footer{margin-top:22px;font-size:13px;color:var(--muted);display:grid;gap:8px;padding:0 4px}
+  footer p{margin:0}
+  footer strong{color:var(--ink)}
+
+  details.admin{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  details.admin summary{padding:16px 20px;font-weight:700;font-size:14px;cursor:pointer;min-height:44px}
+  .admin-body{padding:0 20px 20px;display:grid;gap:16px;font-size:14px}
+  .admin-body .row{display:grid;gap:6px}
+  .admin-body input[type="url"],.admin-body input[type="text"]{
+    width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);font-size:14px;
+    font-family:"JetBrains Mono",monospace;
+  }
+  .admin-body .inline{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .admin-body ul{margin:0;padding-left:1.3em;display:grid;gap:4px;color:var(--muted)}
+  .admin-body code{font-family:"JetBrains Mono",monospace;font-size:13px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+  .cache-meter{font-family:"JetBrains Mono",monospace;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="wave" aria-hidden="true">
+      <i style="height:8px"></i><i style="height:16px"></i><i style="height:24px"></i><i style="height:12px"></i><i style="height:20px"></i><i style="height:9px"></i><i style="height:15px"></i>
+    </div>
+    <p class="lead"><strong>テキストを入力して、音声を生成・再生・ダウンロード</strong>できます。文章は文ごとに分割して合成し、同じ文はキャッシュから再利用します。</p>
+    <div class="status checking" id="api-status" role="status">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="api-status-text">生成サーバーを確認中…</span>
+      <button type="button" id="api-retry" hidden>再確認</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- ===== 入力 ===== -->
+    <section class="panel" aria-labelledby="input-h">
+      <h2 id="input-h">テキストから音声を合成</h2>
+      <p class="sub">話者と表情を選んで、読み上げたい文章を入力してください。音高・抑揚などの微調整はありません。</p>
+
+      <div class="speaker-row">
+        <div>
+          <label class="field" for="speaker-select">話者</label>
+          <select id="speaker-select" disabled>
+            <option value="">取得中…</option>
+          </select>
+        </div>
+        <div>
+          <label class="field" for="style-select">表情</label>
+          <select id="style-select" disabled>
+            <option value="">取得中…</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sample-row">
+        <div class="sample-text">
+          <span class="sample-label">サンプル試聴</span>
+          <span id="sample-text-display">吾輩は猫である、名前はまだない</span>
+        </div>
+        <button type="button" class="btn small" id="sample-btn" disabled>
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>
+          試聴する
+        </button>
+      </div>
+
+      <label class="field" for="input-text">読み上げるテキスト</label>
+      <textarea id="input-text" placeholder="ここに文章を入力してください。&#10;例：今日はいい天気ですね。散歩に行きましょう！" autocomplete="off"></textarea>
+      <div class="counter-row" id="counter-row">
+        <span><span class="num" id="char-count">0</span> 文字</span>
+        <span>分割後 <span class="num" id="item-count">0</span> / 25 項目</span>
+        <span>1項目あたり最大50文字（自動分割）</span>
+      </div>
+
+      <div class="preview" id="preview">
+        <h3>分割プレビュー</h3>
+        <p class="empty" id="preview-empty">入力すると、文ごとの分割結果がここに表示されます。</p>
+        <ol id="preview-list"></ol>
+      </div>
+
+      <div class="notice bad" id="input-notice" role="alert"></div>
+      <div class="notice warn" id="rate-notice" role="alert"></div>
+      <div id="turnstile-box"></div>
+
+      <div class="actions">
+        <button type="button" class="btn primary" id="generate-btn" disabled>音声を生成</button>
+        <button type="button" class="btn danger" id="stop-btn" hidden>生成を停止</button>
+        <button type="button" class="btn" id="resume-btn" hidden>続きを生成</button>
+        <button type="button" class="btn" id="clear-btn">入力をクリア</button>
+      </div>
+    </section>
+
+    <!-- ===== 出力 ===== -->
+    <section class="panel" aria-labelledby="output-h">
+      <h2 id="output-h">生成結果</h2>
+      <p class="sub">生成が終わった文から順に再生できます。全体再生は文の順番に続けて流します。</p>
+
+      <div class="player">
+        <button type="button" class="btn" id="play-all-btn" disabled>
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>
+          <span id="play-all-label">全体を再生</span>
+        </button>
+        <button type="button" class="btn" id="play-stop-btn" disabled>再生を停止</button>
+        <div class="speed">
+          <label for="speed-select">再生速度</label>
+          <select id="speed-select">
+            <option value="0.75">0.75×</option>
+            <option value="1" selected>1.0×</option>
+            <option value="1.25">1.25×</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2.0×</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="progress-wrap" id="progress-wrap">
+        <div class="progress-meta">
+          <span>生成の進み具合</span>
+          <span><span class="num" id="progress-done">0</span> / <span class="num" id="progress-total">0</span> 文</span>
+        </div>
+        <div class="progress" role="progressbar" aria-label="生成の進み具合" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar">
+          <i id="progress-fill"></i>
+        </div>
+      </div>
+
+      <p class="items-empty" id="items-empty">まだ生成していません。左の「音声を生成」を押すと、ここに文ごとの音声が並びます。</p>
+      <ol class="items" id="items-list"></ol>
+
+      <div class="download-row">
+        <button type="button" class="btn" id="download-all-btn" disabled>
+          <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v8.2M4.8 6.8 8 10l3.2-3.2M2.5 12.5v2h11v-2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          全体をWAVでダウンロード
+        </button>
+      </div>
+      <p class="sub" style="margin:10px 0 0">再生速度はダウンロードする音声には反映されません（等速のWAVです）。</p>
+
+      <div class="history" id="history-box" hidden>
+        <h3 style="font-size:13px;font-weight:700;color:var(--muted);margin:0 0 8px">このセッションの生成履歴</h3>
+        <ul id="history-list"></ul>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p><strong>入力テキストについて：</strong>音声合成のためサーバーへ送信され、同じ文を再利用するためにキャッシュ（テキストのメタデータ含む）に残ります。個人情報や秘密の内容は入力しないでください。</p>
+    <p><strong>利用条件：</strong>生成した音声の利用は、COEIROINKおよび話者の利用条件に従ってください。混雑時は生成に時間がかかる場合があります。短時間に大量の生成を行うと、しばらく待機をお願いすることがあります。</p>
+    <p>tts.wamom.f5.si</p>
+  </footer>
+
+  <details class="admin" open>
+    <summary>設定（このブラウザ）</summary>
+    <div class="admin-body">
+      <div class="row">
+        <span class="field" style="margin:0">ブラウザキャッシュ（古い順に自動削除）</span>
+        <div class="inline">
+          <span class="cache-meter" id="cache-usage">確認中…</span>
+          <button type="button" class="btn small" id="cache-clear-btn">キャッシュを削除</button>
+        </div>
+      </div>
+      <div class="row">
+        <label class="field" for="cache-limit-input">ブラウザキャッシュ容量上限（MB）</label>
+        <div class="inline">
+          <input type="number" id="cache-limit-input" min="1" max="2048" step="1" style="width:110px" inputmode="numeric">
+          <button type="button" class="btn small" id="cache-limit-apply">適用</button>
+          <span class="cache-meter" id="cache-limit-msg" role="status"></span>
+        </div>
+        <p class="sub" style="margin:6px 0 0">既定は100MB。このブラウザにだけ保存され、変更すると上限を超えた分は古い順に削除されます。</p>
+      </div>
+      <div class="row">
+        <a href="/admin" id="admin-login-link">管理者ログイン</a>
+      </div>
+    </div>
+  </details>
+
+  <details class="admin" id="admin-panel" hidden open>
+    <summary>管理者設定</summary>
+    <div class="admin-body">
+      <div class="row">
+        <span class="cache-meter" id="admin-identity"></span>
+      </div>
+      <div class="row">
+        <label class="field" for="admin-turnstile-key">Cloudflare Turnstile サイトキー</label>
+        <div class="inline">
+          <input type="text" id="admin-turnstile-key" style="flex:1 1 260px" placeholder="未設定" spellcheck="false" autocomplete="off">
+        </div>
+      </div>
+      <div class="row">
+        <label class="field" for="admin-sample-text">サンプル試聴文</label>
+        <div class="inline">
+          <input type="text" id="admin-sample-text" style="flex:1 1 260px" spellcheck="false" autocomplete="off">
+        </div>
+      </div>
+      <div class="row">
+        <div class="inline">
+          <button type="button" class="btn small" id="admin-config-save">サーバーに保存</button>
+          <span class="cache-meter" id="admin-config-msg" role="status"></span>
+        </div>
+        <p class="sub" style="margin:6px 0 0">保存先はAPIの <code>PUT /v1/admin/config</code>（Cloudflare Accessで保護）。サイト起動時に <code>GET /v1/config</code> から読み込まれます。</p>
+      </div>
+      <div class="row">
+        <label class="field" for="api-base-input">API接続先（このセッションだけ有効）</label>
+        <div class="inline">
+          <input type="url" id="api-base-input" style="flex:1 1 260px" spellcheck="false">
+          <button type="button" class="btn small" id="api-base-apply">適用して再確認</button>
+        </div>
+      </div>
+      <div class="row">
+        <span class="field" style="margin:0">サーバー側で担保する項目</span>
+        <ul>
+          <li>公開話者は現在の1話者だけに固定（API側の設定で許可リスト化）。その話者の表情は、エンジンに追加されれば <code>GET /v1/speakers</code> 経由でこの画面にも自動で出ます。別の話者はAPI側の設定変更なしでは使えません。</li>
+          <li>サーバーキャッシュの容量上限は1GB、古い順の削除はAPI側だけが担当（Bot側と二重に削除しない）。</li>
+          <li>悪用対策：IP単位レート制限、同時合成1＋キュー上限、CORS許可リスト、TurnstileトークンのAPI側検証（ヘッダー <code>X-Turnstile-Token</code>）。</li>
+          <li>サンプル文は公開前に全表情でウォームアップし、試聴で新規合成が走らないようにしてください。</li>
+          <li>このHTMLを tts.wamom.f5.si に配置すると、APIは同一オリジン（<code>/healthz</code>・<code>/v1/speakers</code>・<code>/v1/synthesize</code>）を自動で使います。</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+</div>
+
+<script>
+"use strict";
+/* ================================================================
+   設定（本番配置時にここを編集）
+   - API_BASE: 空なら自動判定。tts.wamom.f5.si 上では同一オリジン、
+     それ以外（プレビュー等）では https://tts.wamom.f5.si を使う。
+   - TURNSTILE_SITE_KEY: Cloudflare Turnstile のサイトキー。
+     設定すると生成・試聴の前にウィジェット表示が必須になる。
+     トークンの検証はAPI側で行うこと。
+   ================================================================ */
+var CONFIG = {
+  API_BASE: "",
+  TURNSTILE_SITE_KEY: "",
+  SAMPLE_TEXT: "吾輩は猫である、名前はまだない",
+  MAX_ITEMS: 25,
+  MAX_ITEM_CHARS: 50,
+  BROWSER_CACHE_LIMIT_BYTES: 100 * 1024 * 1024,
+  REQUEST_TIMEOUT_MS: 30000
+};
+
+function defaultApiBase(){
+  if (CONFIG.API_BASE) return CONFIG.API_BASE.replace(/\/+$/,"");
+  if (location.hostname === "tts.wamom.f5.si") return location.origin;
+  return "https://tts.wamom.f5.si";
+}
+var apiBase = defaultApiBase();
+var turnstileSiteKey = CONFIG.TURNSTILE_SITE_KEY || "";
+var sampleText = CONFIG.SAMPLE_TEXT;
+/* ブラウザキャッシュ上限（一般ユーザーが変更可・localStorage保持・既定100MB） */
+var CACHE_LIMIT_KEY = "tts-browser-cache-limit-mb";
+function loadCacheLimitMB(){
+  try {
+    var v = Number(localStorage.getItem(CACHE_LIMIT_KEY));
+    if (isFinite(v) && v >= 1 && v <= 2048) return Math.round(v);
+  } catch (e) { /* localStorage不可でも既定値で動く */ }
+  return Math.round(CONFIG.BROWSER_CACHE_LIMIT_BYTES / (1024*1024));
+}
+var browserCacheLimitMB = loadCacheLimitMB();
+function browserCacheLimitBytes(){ return browserCacheLimitMB * 1024 * 1024; }
+var turnstileToken = "";
+var turnstileWidgetId = null;
+
+/* ---------------- DOM ---------------- */
+function $(id){ return document.getElementById(id); }
+var els = {
+  status: $("api-status"), statusText: $("api-status-text"), apiRetry: $("api-retry"),
+  speaker: $("speaker-select"), style: $("style-select"), sampleBtn: $("sample-btn"),
+  input: $("input-text"), charCount: $("char-count"), itemCount: $("item-count"),
+  previewEmpty: $("preview-empty"), previewList: $("preview-list"),
+  inputNotice: $("input-notice"), rateNotice: $("rate-notice"),
+  turnstileBox: $("turnstile-box"),
+  generateBtn: $("generate-btn"), stopBtn: $("stop-btn"), resumeBtn: $("resume-btn"), clearBtn: $("clear-btn"),
+  playAllBtn: $("play-all-btn"), playAllLabel: $("play-all-label"), playStopBtn: $("play-stop-btn"),
+  speed: $("speed-select"),
+  progressWrap: $("progress-wrap"), progressDone: $("progress-done"), progressTotal: $("progress-total"),
+  progressBar: $("progress-bar"), progressFill: $("progress-fill"),
+  itemsEmpty: $("items-empty"), itemsList: $("items-list"),
+  downloadAllBtn: $("download-all-btn"),
+  historyBox: $("history-box"), historyList: $("history-list"),
+  sampleTextDisplay: $("sample-text-display"),
+  apiBaseInput: $("api-base-input"), apiBaseApply: $("api-base-apply"),
+  cacheUsage: $("cache-usage"), cacheClearBtn: $("cache-clear-btn"),
+  cacheLimitInput: $("cache-limit-input"), cacheLimitApply: $("cache-limit-apply"),
+  cacheLimitMsg: $("cache-limit-msg"),
+  adminPanel: $("admin-panel"), adminIdentity: $("admin-identity"),
+  adminTurnstileKey: $("admin-turnstile-key"), adminSampleText: $("admin-sample-text"),
+  adminConfigSave: $("admin-config-save"), adminConfigMsg: $("admin-config-msg")
+};
+els.apiBaseInput.value = apiBase;
+
+/* ---------------- 状態 ---------------- */
+var apiReady = false;
+var speakers = [];           // [{uuid, name, styles:[{id, name}]}]
+var items = [];              // 生成結果の文リスト
+var generating = false;
+var stopRequested = false;
+var currentAbort = null;
+var historyEntries = [];     // セッション内のみ
+var audio = new Audio();
+audio.preload = "auto";
+var playQueue = [];          // 再生待ち item id
+var playingId = null;
+var playMode = null;         // "all" | "single" | null
+
+/* ================================================================
+   文分割（決定的：同じ入力 → 常に同じ分割）
+   - 分割前の文字数上限は設けない
+   - 。！？!? と改行で分割（句読点は文末に保持）
+   - 50文字を超える文は 、 や空白で再分割、それでも超えたら50文字で切る
+   - 分割後の項目数は最大25（超過時は生成不可）
+   ================================================================ */
+function charLen(s){ return Array.from(s).length; }
+
+function splitLong(sentence){
+  var out = [];
+  var rest = sentence;
+  while (charLen(rest) > CONFIG.MAX_ITEM_CHARS){
+    var chars = Array.from(rest);
+    var head = chars.slice(0, CONFIG.MAX_ITEM_CHARS);
+    var cut = -1;
+    for (var i = head.length - 1; i >= 20; i--){
+      if (head[i] === "、" || head[i] === "," || head[i] === "，" || head[i] === " " || head[i] === "　"){
+        cut = i + 1; break;
+      }
+    }
+    if (cut < 0) cut = CONFIG.MAX_ITEM_CHARS;
+    var piece = chars.slice(0, cut).join("").trim();
+    if (piece) out.push(piece);
+    rest = chars.slice(cut).join("").trim();
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
+function splitText(raw){
+  var normalized = String(raw || "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t　]+/g, " ")
+    .replace(/\n{2,}/g, "\n");
+  var sentences = [];
+  normalized.split("\n").forEach(function(line){
+    var trimmed = line.trim();
+    if (!trimmed) return;
+    var parts = trimmed.match(/[^。！？!?．]+[。！？!?．]?/g) || [];
+    parts.forEach(function(p){
+      var s = p.trim();
+      if (s) sentences.push(s);
+    });
+  });
+  var result = [];
+  sentences.forEach(function(s){
+    splitLong(s).forEach(function(piece){ result.push(piece); });
+  });
+  return result;
+}
+
+/* ================================================================
+   ブラウザキャッシュ（IndexedDB・上限100MB・古い順削除）
+   消えてもサーバーキャッシュで受け止める前提の高速化用キャッシュ。
+   IndexedDBが使えない環境ではメモリ内キャッシュに落とす。
+   ================================================================ */
+var memoryCache = new Map(); // key -> {blob,size,lastUsed}
+var idbPromise = null;
+
+function openIdb(){
+  if (idbPromise) return idbPromise;
+  idbPromise = new Promise(function(resolve){
+    if (!("indexedDB" in window)) { resolve(null); return; }
+    var req;
+    try { req = indexedDB.open("tts-wamom-cache", 1); }
+    catch (e) { resolve(null); return; }
+    req.onupgradeneeded = function(){
+      var db = req.result;
+      if (!db.objectStoreNames.contains("audio")) db.createObjectStore("audio", { keyPath: "key" });
+    };
+    req.onsuccess = function(){ resolve(req.result); };
+    req.onerror = function(){ resolve(null); };
+    req.onblocked = function(){ resolve(null); };
+  });
+  return idbPromise;
+}
+function idbTx(mode, fn){
+  return openIdb().then(function(db){
+    if (!db) return null;
+    return new Promise(function(resolve){
+      var tx = db.transaction("audio", mode);
+      var store = tx.objectStore("audio");
+      var req = fn(store);
+      tx.oncomplete = function(){ resolve(req ? req.result : null); };
+      tx.onerror = function(){ resolve(null); };
+      tx.onabort = function(){ resolve(null); };
+    });
+  });
+}
+function cacheKey(text, uuid, styleId){
+  var base = text + "\u0000" + uuid + "\u0000" + styleId;
+  if (window.crypto && crypto.subtle && crypto.subtle.digest){
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(base)).then(function(buf){
+      return Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,"0"); }).join("");
+    }).catch(function(){ return simpleHash(base); });
+  }
+  return Promise.resolve(simpleHash(base));
+}
+function simpleHash(s){
+  var h1 = 0x811c9dc5, h2 = 0x01000193;
+  for (var i = 0; i < s.length; i++){
+    h1 = Math.imul(h1 ^ s.charCodeAt(i), 0x01000193) >>> 0;
+    h2 = Math.imul(h2 + s.charCodeAt(i), 31) >>> 0;
+  }
+  return "h" + h1.toString(16) + "-" + h2.toString(16) + "-" + s.length;
+}
+
+function cacheGet(key){
+  if (memoryCache.has(key)){
+    var hit = memoryCache.get(key);
+    hit.lastUsed = Date.now();
+    return Promise.resolve(hit.blob);
+  }
+  return idbTx("readonly", function(store){ return store.get(key); }).then(function(rec){
+    if (!rec || !rec.blob) return null;
+    rec.lastUsed = Date.now();
+    idbTx("readwrite", function(store){ return store.put(rec); });
+    memoryCache.set(key, { blob: rec.blob, size: rec.size || rec.blob.size, lastUsed: rec.lastUsed });
+    return rec.blob;
+  });
+}
+function cachePut(key, blob){
+  var rec = { key: key, blob: blob, size: blob.size, lastUsed: Date.now() };
+  memoryCache.set(key, { blob: blob, size: blob.size, lastUsed: rec.lastUsed });
+  return idbTx("readwrite", function(store){ return store.put(rec); }).then(function(){
+    return enforceCacheLimit();
+  });
+}
+function cacheAllMeta(){
+  return idbTx("readonly", function(store){ return store.getAll(); }).then(function(all){
+    if (all && all.length) return all;
+    var out = [];
+    memoryCache.forEach(function(v, k){ out.push({ key: k, size: v.size, lastUsed: v.lastUsed }); });
+    return out;
+  });
+}
+function enforceCacheLimit(){
+  return cacheAllMeta().then(function(all){
+    var total = all.reduce(function(sum, r){ return sum + (r.size || 0); }, 0);
+    if (total <= browserCacheLimitBytes()) { updateCacheUsage(total); return null; }
+    var sorted = all.slice().sort(function(a,b){ return (a.lastUsed||0) - (b.lastUsed||0); });
+    var chain = Promise.resolve();
+    sorted.forEach(function(rec){
+      if (total <= browserCacheLimitBytes()) return;
+      total -= (rec.size || 0);
+      memoryCache.delete(rec.key);
+      chain = chain.then(function(){
+        return idbTx("readwrite", function(store){ return store.delete(rec.key); });
+      });
+    });
+    return chain.then(function(){ updateCacheUsage(total); });
+  });
+}
+function updateCacheUsage(knownTotal){
+  function render(total){
+    var mb = (total / (1024*1024)).toFixed(1);
+    els.cacheUsage.textContent = "使用量 " + mb + " MB / " + browserCacheLimitMB + " MB";
+  }
+  if (typeof knownTotal === "number") { render(knownTotal); return; }
+  cacheAllMeta().then(function(all){
+    render(all.reduce(function(sum, r){ return sum + (r.size || 0); }, 0));
+  }).catch(function(){ els.cacheUsage.textContent = "使用量を確認できません"; });
+}
+els.cacheClearBtn.addEventListener("click", function(){
+  memoryCache.clear();
+  idbTx("readwrite", function(store){ return store.clear(); }).then(function(){
+    updateCacheUsage(0);
+    els.cacheLimitMsg.textContent = "キャッシュを削除しました";
+  });
+});
+els.cacheLimitInput.value = String(browserCacheLimitMB);
+els.cacheLimitApply.addEventListener("click", function(){
+  var v = Math.round(Number(els.cacheLimitInput.value));
+  if (!isFinite(v) || v < 1 || v > 2048){
+    els.cacheLimitMsg.textContent = "1〜2048MBの範囲で入力してください";
+    els.cacheLimitInput.value = String(browserCacheLimitMB);
+    return;
+  }
+  browserCacheLimitMB = v;
+  try { localStorage.setItem(CACHE_LIMIT_KEY, String(v)); } catch (e) { /* 保持できなくても今回分は有効 */ }
+  enforceCacheLimit().then(function(){
+    els.cacheLimitMsg.textContent = "上限を" + v + "MBに変更しました";
+  });
+});
+
+/* ================================================================
+   API
+   ================================================================ */
+function fetchWithTimeout(url, options, timeoutMs){
+  var controller = new AbortController();
+  var timer = setTimeout(function(){ controller.abort(); }, timeoutMs || CONFIG.REQUEST_TIMEOUT_MS);
+  var opts = Object.assign({}, options || {}, { signal: controller.signal });
+  currentAbort = controller;
+  return fetch(url, opts).finally(function(){
+    clearTimeout(timer);
+    if (currentAbort === controller) currentAbort = null;
+  });
+}
+
+function normalizeSpeakers(data){
+  var list = [];
+  if (Array.isArray(data)) list = data;
+  else if (data && Array.isArray(data.speakers)) list = data.speakers;
+  else if (data && Array.isArray(data.items)) list = data.items;
+  return list.map(function(sp){
+    var uuid = sp.speaker_uuid || sp.speakerUuid || sp.uuid || sp.id || "";
+    var name = sp.name || sp.speakerName || sp.speaker_name || "話者";
+    var rawStyles = sp.styles || sp.style || [];
+    var styles = (Array.isArray(rawStyles) ? rawStyles : []).map(function(st){
+      return {
+        id: (st.style_id != null ? st.style_id : (st.styleId != null ? st.styleId : st.id)),
+        name: st.name || st.styleName || st.style_name || ("表情 " + (st.style_id != null ? st.style_id : st.id))
+      };
+    }).filter(function(st){ return st.id != null; });
+    if (!styles.length) styles = [{ id: 0, name: "ノーマル" }];
+    return { uuid: String(uuid), name: String(name), styles: styles };
+  }).filter(function(sp){ return sp.uuid; });
+}
+
+function setApiStatus(state, text){
+  els.status.className = "status " + state;
+  els.statusText.textContent = text;
+  els.apiRetry.hidden = state !== "ng";
+}
+
+function checkApi(){
+  setApiStatus("checking", "生成サーバーを確認中…");
+  apiReady = false;
+  refreshControls();
+  var health = fetchWithTimeout(apiBase + "/healthz", { method: "GET" }, 8000)
+    .then(function(res){ if (!res.ok) throw new Error("healthz " + res.status); return true; });
+  var speakerFetch = fetchWithTimeout(apiBase + "/v1/speakers", { method: "GET" }, 8000)
+    .then(function(res){ if (!res.ok) throw new Error("speakers " + res.status); return res.json(); })
+    .then(function(data){ return normalizeSpeakers(data); });
+  return Promise.allSettled([health, speakerFetch]).then(function(results){
+    var healthOk = results[0].status === "fulfilled";
+    var fetched = results[1].status === "fulfilled" ? results[1].value : [];
+    if (fetched.length) {
+      speakers = fetched;
+      renderSpeakers();
+    }
+    if (healthOk && speakers.length){
+      apiReady = true;
+      setApiStatus("ok", "生成サーバーに接続しています");
+    } else if (speakers.length && !healthOk){
+      apiReady = false;
+      setApiStatus("ng", "生成サーバーに接続できません");
+    } else {
+      apiReady = false;
+      speakers = [];
+      renderSpeakers();
+      setApiStatus("ng", "生成サーバーに接続できません");
+    }
+    refreshControls();
+  });
+}
+els.apiRetry.addEventListener("click", checkApi);
+els.apiBaseApply.addEventListener("click", function(){
+  var v = els.apiBaseInput.value.trim().replace(/\/+$/,"");
+  if (v) apiBase = v;
+  checkApi();
+});
+
+function renderSpeakers(){
+  els.speaker.innerHTML = "";
+  els.style.innerHTML = "";
+  if (!speakers.length){
+    els.speaker.innerHTML = '<option value="">話者を取得できません</option>';
+    els.style.innerHTML = '<option value="">—</option>';
+    els.speaker.disabled = true;
+    els.style.disabled = true;
+    return;
+  }
+  speakers.forEach(function(sp, i){
+    var opt = document.createElement("option");
+    opt.value = String(i);
+    opt.textContent = sp.name;
+    els.speaker.appendChild(opt);
+  });
+  els.speaker.disabled = speakers.length < 2;
+  renderStyles();
+}
+function renderStyles(){
+  var sp = currentSpeaker();
+  els.style.innerHTML = "";
+  if (!sp){
+    els.style.innerHTML = '<option value="">—</option>';
+    els.style.disabled = true;
+    return;
+  }
+  sp.styles.forEach(function(st){
+    var opt = document.createElement("option");
+    opt.value = String(st.id);
+    opt.textContent = st.name;
+    els.style.appendChild(opt);
+  });
+  els.style.disabled = false;
+}
+function currentSpeaker(){
+  var idx = parseInt(els.speaker.value, 10);
+  return speakers[isNaN(idx) ? 0 : idx] || null;
+}
+function currentStyleId(){
+  var v = els.style.value;
+  var n = Number(v);
+  return isNaN(n) ? v : n;
+}
+els.speaker.addEventListener("change", renderStyles);
+
+/* ================================================================
+   Turnstile（サイトキー設定時のみ有効化）
+   ================================================================ */
+function setupTurnstile(){
+  if (!turnstileSiteKey){
+    els.turnstileBox.className = "";
+    els.turnstileBox.innerHTML = "";
+    turnstileToken = "";
+    turnstileWidgetId = null;
+    refreshControls();
+    return;
+  }
+  els.turnstileBox.className = "show";
+  function render(){
+    if (!window.turnstile) return;
+    els.turnstileBox.innerHTML = "";
+    turnstileWidgetId = window.turnstile.render(els.turnstileBox, {
+      sitekey: turnstileSiteKey,
+      callback: function(token){ turnstileToken = token; refreshControls(); },
+      "expired-callback": function(){ turnstileToken = ""; refreshControls(); },
+      "error-callback": function(){ turnstileToken = ""; refreshControls(); }
+    });
+  }
+  if (window.turnstile) { render(); return; }
+  var script = document.createElement("script");
+  script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+  script.async = true;
+  script.onload = render;
+  document.head.appendChild(script);
+}
+function resetTurnstile(){
+  turnstileToken = "";
+  if (window.turnstile && turnstileWidgetId != null){
+    try { window.turnstile.reset(turnstileWidgetId); } catch (e) { /* noop */ }
+  }
+}
+/* ================================================================
+   サーバー設定（GET /v1/config）と管理者設定
+   - 一般ユーザー向け公開設定を起動時に読み込む。エンドポイントが無い
+     場合はHTML内定数の既定値で動作を継続する。
+   - 管理者パネルは Cloudflare Access のログイン状態
+     （/cdn-cgi/access/get-identity）が確認できた場合のみ表示する。
+     Access未設定のローカル環境では表示されず、サイトは通常通り動く。
+   ================================================================ */
+function applyRemoteConfig(cfg){
+  if (!cfg || typeof cfg !== "object") return;
+  if (typeof cfg.turnstile_site_key === "string") turnstileSiteKey = cfg.turnstile_site_key;
+  if (typeof cfg.sample_text === "string" && cfg.sample_text.trim()) sampleText = cfg.sample_text.trim();
+  els.sampleTextDisplay.textContent = sampleText;
+  setupTurnstile();
+}
+function loadRemoteConfig(){
+  return fetch(apiBase + "/v1/config", { method: "GET", credentials: "same-origin" })
+    .then(function(res){ if (!res.ok) throw new Error("config " + res.status); return res.json(); })
+    .then(applyRemoteConfig)
+    .catch(function(){ /* 既定値で継続 */ });
+}
+function checkAdminIdentity(){
+  return fetch("/cdn-cgi/access/get-identity", { method: "GET", credentials: "same-origin" })
+    .then(function(res){ if (!res.ok) throw new Error("identity " + res.status); return res.json(); })
+    .then(function(id){
+      var who = id && (id.email || id.name || id.id);
+      if (!who) return; // ログイン画面HTML等が返った場合は管理者扱いしない
+      els.adminIdentity.textContent = "ログイン中: " + who;
+      els.adminTurnstileKey.value = turnstileSiteKey;
+      els.adminSampleText.value = sampleText;
+      els.adminPanel.hidden = false;
+    })
+    .catch(function(){ /* Access未設定・未ログインではパネルを出さない */ });
+}
+els.adminConfigSave.addEventListener("click", function(){
+  var payload = {
+    turnstile_site_key: els.adminTurnstileKey.value.trim(),
+    sample_text: els.adminSampleText.value.trim()
+  };
+  if (!payload.sample_text){
+    els.adminConfigMsg.textContent = "サンプル試聴文を入力してください";
+    return;
+  }
+  els.adminConfigSave.disabled = true;
+  els.adminConfigMsg.textContent = "保存中…";
+  fetch(apiBase + "/v1/admin/config", {
+    method: "PUT",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  }).then(function(res){
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    applyRemoteConfig(payload);
+    els.adminConfigMsg.textContent = "保存しました";
+  }).catch(function(err){
+    els.adminConfigMsg.textContent = "保存に失敗しました（" + (err && err.message ? err.message : "通信エラー") + "）。API側の管理者設定エンドポイントを確認してください。";
+  }).finally(function(){ els.adminConfigSave.disabled = false; });
+});
+
+/* ================================================================
+   入力・分割プレビュー
+   ================================================================ */
+function currentSplit(){ return splitText(els.input.value); }
+
+function renderPreview(){
+  var parts = currentSplit();
+  els.charCount.textContent = String(charLen(els.input.value));
+  els.itemCount.textContent = String(parts.length);
+  els.itemCount.parentElement.classList.toggle("over", parts.length > CONFIG.MAX_ITEMS);
+  els.previewList.innerHTML = "";
+  els.previewEmpty.hidden = parts.length > 0;
+  parts.forEach(function(text, i){
+    var li = document.createElement("li");
+    if (i >= CONFIG.MAX_ITEMS) li.className = "excess";
+    var idx = document.createElement("span"); idx.className = "idx"; idx.textContent = (i+1) + ".";
+    var txt = document.createElement("span"); txt.className = "txt"; txt.textContent = text;
+    var chars = document.createElement("span"); chars.className = "chars"; chars.textContent = charLen(text) + "字";
+    li.appendChild(idx); li.appendChild(txt); li.appendChild(chars);
+    els.previewList.appendChild(li);
+  });
+  if (parts.length > CONFIG.MAX_ITEMS){
+    els.inputNotice.textContent = "分割後の項目数が上限（25項目）を超えています。現在 " + parts.length + " 項目です。文章を短くするか、文の数を減らしてください。";
+    els.inputNotice.className = "notice bad show";
+  } else {
+    els.inputNotice.className = "notice bad";
+    els.inputNotice.textContent = "";
+  }
+  refreshControls();
+}
+els.input.addEventListener("input", renderPreview);
+els.clearBtn.addEventListener("click", function(){
+  els.input.value = "";
+  renderPreview();
+  els.input.focus();
+});
+
+/* ================================================================
+   生成
+   ================================================================ */
+function makeItems(texts){
+  return texts.map(function(text, i){
+    return { id: i, text: text, status: "queued", source: null, blob: null, url: null, error: "" };
+  });
+}
+function statusLabel(item){
+  switch (item.status){
+    case "queued": return { text: "待機中", cls: "" };
+    case "generating": return { text: "生成中…", cls: "" };
+    case "done":
+      if (item.source === "browser") return { text: "完了（ブラウザキャッシュ）", cls: "done" };
+      if (item.source === "server-hit") return { text: "完了（サーバーキャッシュ）", cls: "done" };
+      return { text: "完了（新規合成）", cls: "done" };
+    case "waiting": return { text: "混雑のため待機中", cls: "wait" };
+    case "error": return { text: "エラー：" + item.error, cls: "err" };
+    default: return { text: item.status, cls: "" };
+  }
+}
+function renderItems(){
+  els.itemsList.innerHTML = "";
+  els.itemsEmpty.hidden = items.length > 0;
+  items.forEach(function(item){
+    var li = document.createElement("li");
+    li.className = "item" + (playingId === item.id ? " playing" : "");
+    li.id = "item-" + item.id;
+
+    var idx = document.createElement("span"); idx.className = "idx"; idx.textContent = (item.id + 1) + ".";
+    var body = document.createElement("div"); body.className = "body";
+    var txt = document.createElement("div"); txt.className = "txt"; txt.textContent = item.text;
+    var meta = document.createElement("div"); meta.className = "meta";
+    var label = statusLabel(item);
+    var badge = document.createElement("span"); badge.className = "badge " + label.cls; badge.textContent = label.text;
+    meta.appendChild(badge);
+    var chars = document.createElement("span"); chars.textContent = charLen(item.text) + "文字";
+    meta.appendChild(chars);
+    body.appendChild(txt); body.appendChild(meta);
+
+    var btns = document.createElement("div"); btns.className = "row-btns";
+    var playBtn = document.createElement("button");
+    playBtn.type = "button"; playBtn.className = "btn small icon-only";
+    playBtn.setAttribute("aria-label", (item.id + 1) + "文目を再生");
+    playBtn.innerHTML = playingId === item.id
+      ? '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3h3.4v10H3.5zM9.1 3h3.4v10H9.1z" fill="currentColor"/></svg>'
+      : '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>';
+    playBtn.disabled = item.status !== "done";
+    playBtn.addEventListener("click", function(){ toggleSingle(item); });
+    btns.appendChild(playBtn);
+
+    if (item.status === "error" || item.status === "waiting"){
+      var retryBtn = document.createElement("button");
+      retryBtn.type = "button"; retryBtn.className = "btn small";
+      retryBtn.textContent = "再送";
+      retryBtn.disabled = generating || !apiReady;
+      retryBtn.addEventListener("click", function(){
+        item.status = "queued"; item.error = "";
+        runGeneration();
+      });
+      btns.appendChild(retryBtn);
+    } else {
+      var dlBtn = document.createElement("button");
+      dlBtn.type = "button"; dlBtn.className = "btn small icon-only";
+      dlBtn.setAttribute("aria-label", (item.id + 1) + "文目をWAVでダウンロード");
+      dlBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v8.2M4.8 6.8 8 10l3.2-3.2M2.5 12.5v2h11v-2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      dlBtn.disabled = item.status !== "done";
+      dlBtn.addEventListener("click", function(){
+        if (item.blob) downloadBlob(item.blob, "tts-" + (item.id + 1) + ".wav");
+      });
+      btns.appendChild(dlBtn);
+    }
+
+    li.appendChild(idx); li.appendChild(body); li.appendChild(btns);
+    els.itemsList.appendChild(li);
+  });
+  renderProgress();
+  refreshControls();
+}
+function renderProgress(){
+  var done = items.filter(function(i){ return i.status === "done"; }).length;
+  els.progressWrap.className = "progress-wrap" + (items.length ? " show" : "");
+  els.progressDone.textContent = String(done);
+  els.progressTotal.textContent = String(items.length);
+  var pct = items.length ? Math.round(done / items.length * 100) : 0;
+  els.progressFill.style.width = pct + "%";
+  els.progressBar.setAttribute("aria-valuenow", String(pct));
+}
+
+function synthesizeOnce(text, speaker, styleId){
+  var headers = { "Content-Type": "application/json" };
+  if (turnstileToken) headers["X-Turnstile-Token"] = turnstileToken;
+  var payload = { text: text, speaker_uuid: speaker.uuid, style_id: styleId };
+  if (turnstileToken) payload.turnstile_token = turnstileToken;
+  return fetchWithTimeout(apiBase + "/v1/synthesize", {
+    method: "POST", headers: headers, body: JSON.stringify(payload)
+  }).then(function(res){
+    if (res.status === 429){
+      var err = new Error("rate-limited"); err.code = 429; throw err;
+    }
+    if (!res.ok){
+      var err2 = new Error("HTTP " + res.status); err2.code = res.status; throw err2;
+    }
+    var cacheHeader = (res.headers.get("X-Cache") || "").toUpperCase();
+    return res.blob().then(function(blob){
+      if (!blob.size) throw new Error("空の音声が返りました");
+      return { blob: blob, source: cacheHeader === "HIT" ? "server-hit" : "server-miss" };
+    });
+  });
+}
+
+function runGeneration(){
+  if (generating) return Promise.resolve();
+  var speaker = currentSpeaker();
+  if (!speaker || !apiReady) return Promise.resolve();
+  var styleId = currentStyleId();
+  generating = true;
+  stopRequested = false;
+  els.rateNotice.className = "notice warn";
+  els.rateNotice.textContent = "";
+  refreshControls();
+  renderItems();
+
+  var seen = new Map(); // 同一文の重複排除: key -> Promise<{blob,source}>
+
+  function processItem(item){
+    if (item.status === "done") return Promise.resolve("done");
+    item.status = "generating"; item.error = "";
+    renderItems();
+    return cacheKey(item.text, speaker.uuid, styleId).then(function(key){
+      if (seen.has(key)){
+        return seen.get(key).then(function(shared){
+          item.blob = shared.blob; item.source = shared.source; item.status = "done";
+          renderItems();
+          return "done";
+        });
+      }
+      var task = cacheGet(key).then(function(cached){
+        if (cached) return { blob: cached, source: "browser" };
+        return synthesizeWithRetry(item.text, speaker, styleId).then(function(result){
+          return cachePut(key, result.blob).then(function(){ return result; });
+        });
+      });
+      seen.set(key, task);
+      return task.then(function(result){
+        item.blob = result.blob; item.source = result.source; item.status = "done";
+        renderItems();
+        return "done";
+      });
+    }).catch(function(err){
+      if (stopRequested || (err && err.name === "AbortError")){
+        item.status = "queued";
+        renderItems();
+        return "stopped";
+      }
+      if (err && err.code === 429){
+        item.status = "waiting";
+        els.rateNotice.textContent = "生成が混雑しています（レート制限）。少し待ってから「続きを生成」を押してください。生成済みの文は保持されています。";
+        els.rateNotice.className = "notice warn show";
+        renderItems();
+        return "rate-limited";
+      }
+      item.status = "error";
+      item.error = err && err.message ? err.message : "生成に失敗しました";
+      renderItems();
+      return "error";
+    });
+  }
+
+  function synthesizeWithRetry(text, sp, st){
+    return synthesizeOnce(text, sp, st).catch(function(err){
+      if (err && (err.code || err.name === "AbortError")) throw err;
+      // ネットワークエラーだけ1回リトライ（429はリトライしない）
+      return synthesizeOnce(text, sp, st);
+    });
+  }
+
+  var chain = Promise.resolve("done");
+  items.forEach(function(item){
+    chain = chain.then(function(prev){
+      if (prev === "stopped" || prev === "rate-limited") return prev;
+      if (stopRequested) return "stopped";
+      return processItem(item); // 1文ずつ順次（サーバー同時実行1に合わせる）
+    });
+  });
+
+  return chain.then(function(){
+    generating = false;
+    if (turnstileSiteKey) resetTurnstile();
+    renderItems();
+    refreshControls();
+    updateCacheUsage();
+  });
+}
+
+els.generateBtn.addEventListener("click", function(){
+  var parts = currentSplit();
+  if (!parts.length || parts.length > CONFIG.MAX_ITEMS) return;
+  stopPlayback();
+  items.forEach(function(i){ if (i.url) URL.revokeObjectURL(i.url); });
+  items = makeItems(parts);
+  renderItems();
+  var speaker = currentSpeaker();
+  if (speaker){
+    historyEntries.unshift({
+      text: els.input.value,
+      meta: speaker.name + " / " + (els.style.selectedOptions[0] ? els.style.selectedOptions[0].textContent : ""),
+      time: new Date()
+    });
+    historyEntries = historyEntries.slice(0, 10);
+    renderHistory();
+  }
+  runGeneration();
+});
+els.stopBtn.addEventListener("click", function(){
+  stopRequested = true;
+  if (currentAbort) currentAbort.abort();
+});
+els.resumeBtn.addEventListener("click", function(){ runGeneration(); });
+
+els.sampleBtn.addEventListener("click", function(){
+  var speaker = currentSpeaker();
+  if (!speaker || !apiReady || generating) return;
+  var styleId = currentStyleId();
+  els.sampleBtn.disabled = true;
+  cacheKey(sampleText, speaker.uuid, styleId).then(function(key){
+    return cacheGet(key).then(function(cached){
+      if (cached) return cached;
+      return synthesizeOnce(sampleText, speaker, styleId).then(function(result){
+        return cachePut(key, result.blob).then(function(){ return result.blob; });
+      });
+    });
+  }).then(function(blob){
+    playBlob(blob);
+    updateCacheUsage();
+  }).catch(function(err){
+    if (err && err.code === 429){
+      els.rateNotice.textContent = "生成が混雑しています。少し待ってから試聴してください。";
+      els.rateNotice.className = "notice warn show";
+    } else {
+      els.rateNotice.textContent = "サンプル音声を取得できませんでした。";
+      els.rateNotice.className = "notice warn show";
+    }
+  }).finally(function(){
+    if (turnstileSiteKey) resetTurnstile();
+    refreshControls();
+  });
+});
+
+/* ================================================================
+   再生
+   ================================================================ */
+function itemUrl(item){
+  if (!item.url && item.blob) item.url = URL.createObjectURL(item.blob);
+  return item.url;
+}
+function playBlob(blob){
+  stopPlayback();
+  audio.src = URL.createObjectURL(blob);
+  audio.playbackRate = Number(els.speed.value) || 1;
+  audio.play().catch(function(){ /* ユーザー操作起点のため通常は成功 */ });
+}
+function startItem(item){
+  playingId = item.id;
+  audio.src = itemUrl(item);
+  audio.playbackRate = Number(els.speed.value) || 1;
+  audio.preservesPitch = true;
+  renderItems();
+  audio.play().catch(function(){});
+}
+function toggleSingle(item){
+  if (playingId === item.id && !audio.paused){
+    audio.pause();
+    renderItems();
+    return;
+  }
+  if (playingId === item.id && audio.paused && audio.src){
+    audio.play().catch(function(){});
+    renderItems();
+    return;
+  }
+  playMode = "single";
+  playQueue = [];
+  startItem(item);
+}
+els.playAllBtn.addEventListener("click", function(){
+  if (playMode === "all" && playingId != null && !audio.paused){
+    audio.pause();
+    refreshControls();
+    return;
+  }
+  if (playMode === "all" && playingId != null && audio.paused){
+    audio.play().catch(function(){});
+    refreshControls();
+    return;
+  }
+  var doneItems = items.filter(function(i){ return i.status === "done"; });
+  if (!doneItems.length) return;
+  playMode = "all";
+  playQueue = doneItems.slice(1).map(function(i){ return i.id; });
+  startItem(doneItems[0]);
+});
+function stopPlayback(){
+  audio.pause();
+  audio.removeAttribute("src");
+  playingId = null;
+  playQueue = [];
+  playMode = null;
+  renderItems();
+}
+els.playStopBtn.addEventListener("click", stopPlayback);
+audio.addEventListener("ended", function(){
+  if (playMode === "all" && playQueue.length){
+    var nextId = playQueue.shift();
+    var next = items.find(function(i){ return i.id === nextId; });
+    if (next) { startItem(next); return; }
+  }
+  playingId = null;
+  playMode = null;
+  playQueue = [];
+  renderItems();
+});
+audio.addEventListener("play", refreshControls);
+audio.addEventListener("pause", refreshControls);
+els.speed.addEventListener("change", function(){
+  audio.playbackRate = Number(els.speed.value) || 1;
+});
+
+/* ================================================================
+   ダウンロード（文ごとのWAVをブラウザ側で連結）
+   ================================================================ */
+function downloadBlob(blob, filename){
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+}
+function timestampName(){
+  var d = new Date();
+  function p(n){ return String(n).padStart(2, "0"); }
+  return "tts-" + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate()) + "-" +
+         p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + ".wav";
+}
+function encodeWav(buffers){
+  var sampleRate = buffers[0].sampleRate;
+  var channels = Math.max.apply(null, buffers.map(function(b){ return b.numberOfChannels; }));
+  var totalLength = buffers.reduce(function(sum, b){ return sum + b.length; }, 0);
+  var bytesPerSample = 2;
+  var blockAlign = channels * bytesPerSample;
+  var dataSize = totalLength * blockAlign;
+  var buffer = new ArrayBuffer(44 + dataSize);
+  var view = new DataView(buffer);
+  function writeStr(offset, str){
+    for (var i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  }
+  writeStr(0, "RIFF"); view.setUint32(4, 36 + dataSize, true); writeStr(8, "WAVE");
+  writeStr(12, "fmt "); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true); view.setUint16(34, 16, true);
+  writeStr(36, "data"); view.setUint32(40, dataSize, true);
+
+  var offset = 44;
+  buffers.forEach(function(buf){
+    var channelData = [];
+    for (var c = 0; c < channels; c++){
+      channelData.push(buf.getChannelData(Math.min(c, buf.numberOfChannels - 1)));
+    }
+    for (var i = 0; i < buf.length; i++){
+      for (var ch = 0; ch < channels; ch++){
+        var sample = Math.max(-1, Math.min(1, channelData[ch][i]));
+        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
+        offset += 2;
+      }
+    }
+  });
+  return new Blob([buffer], { type: "audio/wav" });
+}
+els.downloadAllBtn.addEventListener("click", function(){
+  var doneItems = items.filter(function(i){ return i.status === "done" && i.blob; });
+  if (!doneItems.length || doneItems.length !== items.length) return;
+  if (doneItems.length === 1){
+    downloadBlob(doneItems[0].blob, timestampName());
+    return;
+  }
+  els.downloadAllBtn.disabled = true;
+  var ctx = new (window.AudioContext || window.webkitAudioContext)();
+  var decodeChain = Promise.resolve([]);
+  doneItems.forEach(function(item){
+    decodeChain = decodeChain.then(function(buffers){
+      return item.blob.arrayBuffer()
+        .then(function(ab){ return ctx.decodeAudioData(ab); })
+        .then(function(decoded){ buffers.push(decoded); return buffers; });
+    });
+  });
+  decodeChain.then(function(buffers){
+    downloadBlob(encodeWav(buffers), timestampName());
+  }).catch(function(){
+    els.rateNotice.textContent = "WAVの連結に失敗しました。文ごとのダウンロードをお試しください。";
+    els.rateNotice.className = "notice warn show";
+  }).finally(function(){
+    ctx.close();
+    refreshControls();
+  });
+});
+
+/* ================================================================
+   履歴（セッション内のみ・サーバーには送らない）
+   ================================================================ */
+function renderHistory(){
+  els.historyBox.hidden = !historyEntries.length;
+  els.historyList.innerHTML = "";
+  historyEntries.forEach(function(entry){
+    var li = document.createElement("li");
+    var txt = document.createElement("span"); txt.className = "h-txt"; txt.textContent = entry.text;
+    var meta = document.createElement("span"); meta.className = "h-meta";
+    meta.textContent = entry.meta;
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.className = "btn small"; btn.textContent = "入力に戻す";
+    btn.addEventListener("click", function(){
+      els.input.value = entry.text;
+      renderPreview();
+      els.input.focus();
+    });
+    li.appendChild(txt); li.appendChild(meta); li.appendChild(btn);
+    els.historyList.appendChild(li);
+  });
+}
+
+/* ================================================================
+   コントロール有効化
+   ================================================================ */
+function refreshControls(){
+  var parts = currentSplit();
+  var turnstileOk = !turnstileSiteKey || !!turnstileToken;
+  var canGenerate = apiReady && !!currentSpeaker() && parts.length > 0 &&
+                    parts.length <= CONFIG.MAX_ITEMS && !generating && turnstileOk;
+  els.generateBtn.disabled = !canGenerate;
+  els.sampleBtn.disabled = !(apiReady && currentSpeaker() && !generating && turnstileOk);
+  els.stopBtn.hidden = !generating;
+  var hasUnfinished = items.some(function(i){ return i.status === "queued" || i.status === "waiting" || i.status === "error"; });
+  els.resumeBtn.hidden = generating || !hasUnfinished || !items.length;
+  els.resumeBtn.disabled = !apiReady || !turnstileOk;
+
+  var doneCount = items.filter(function(i){ return i.status === "done"; }).length;
+  els.playAllBtn.disabled = doneCount === 0;
+  els.playAllLabel.textContent = (playMode === "all" && playingId != null && !audio.paused) ? "一時停止" : "全体を再生";
+  els.playStopBtn.disabled = playingId == null && !audio.src;
+  els.downloadAllBtn.disabled = !(items.length > 0 && doneCount === items.length);
+}
+
+/* ---------------- 初期化 ---------------- */
+renderPreview();
+renderItems();
+setupTurnstile();
+updateCacheUsage();
+checkApi();
+loadRemoteConfig().then(checkAdminIdentity);
+</script>
+</body>
+</html>
