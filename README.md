@@ -40,8 +40,12 @@ Turnstileサイトキーとサンプル試聴文は、一般ユーザーには�
    API側の前提: 話者1名固定＋表情は動的取得、Botと共有するサーバーキャッシュ
    （削除はAPI側担当・上限1GB）、Turnstile検証、`GET /v1/config` と
    `PUT /v1/admin/config`。
-2. 静的配信で `index.html` を配置する。`/admin` にも同じ `index.html` を返すこと
-   （例: リバースプロキシで `/admin` → `/index.html` に書き換える）。
+2. 静的配信は同梱の `tts-site-server.py` を使う
+   （`python3 tts-site-server.py <配置先> <ポート> [bindアドレス]`）。
+   `/`・`/admin`・`/index.html` で同じ `index.html` を返し、全応答に
+   Content-Security-Policy と `X-Content-Type-Options: nosniff` を付ける。
+   cloudflared がコンテナ稼働の環境では bind に LAN IP を渡し、
+   Tunnel 宛先も LAN IP にする。
 3. Cloudflare Tunnel に `tts.wamom.f5.si` を追加し、
    `/v1/*` と `/healthz` → `http://127.0.0.1:50033`（tts-api）、
    それ以外 → 静的ファイル配信へ向ける。
