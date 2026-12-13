@@ -374,7 +374,7 @@
         <ul>
           <li>公開話者は現在の1話者だけに固定（API側の設定で許可リスト化）。その話者の表情は、エンジンに追加されれば <code>GET /v1/speakers</code> 経由でこの画面にも自動で出ます。別の話者はAPI側の設定変更なしでは使えません。</li>
           <li>サーバーキャッシュの容量上限は1GB、古い順の削除はAPI側だけが担当（Bot側と二重に削除しない）。</li>
-          <li>悪用対策：IP単位レート制限、同時合成1＋キュー上限、CORS許可リスト、TurnstileトークンのAPI側検証（ヘッダー <code>X-Turnstile-Token</code>）。</li>
+          <li>悪用対策：IP単位レート制限、同時合成1＋キュー上限、CORS許可リスト、Turnstileトークンを <code>POST /v1/session</code> でAPI側検証し、発行されたセッション（ヘッダー <code>X-Session-Token</code>）で生成。</li>
           <li>サンプル文は公開前に全表情でウォームアップし、試聴で新規合成が走らないようにしてください。</li>
           <li>このHTMLを tts.wamom.f5.si に配置すると、APIは同一オリジン（<code>/healthz</code>・<code>/v1/speakers</code>・<code>/v1/synthesize</code>）を自動で使います。</li>
         </ul>
@@ -424,6 +424,11 @@ var browserCacheLimitMB = loadCacheLimitMB();
 function browserCacheLimitBytes(){ return browserCacheLimitMB * 1024 * 1024; }
 var turnstileToken = "";
 var turnstileWidgetId = null;
+var sessionToken = "";
+var sessionExpiresAt = 0;
+var sessionExpiryTimer = null;
+var sessionPending = false;
+var sessionExchangeFailures = 0;
 
 /* ---------------- DOM ---------------- */
 function $(id){ return document.getElementById(id); }
@@ -780,12 +785,69 @@ els.speaker.addEventListener("change", renderStyles);
 /* ================================================================
    Turnstile（サイトキー設定時のみ有効化）
    ================================================================ */
+function hasValidSession(){
+  return !!sessionToken && Date.now() < sessionExpiresAt;
+}
+function clearSession(){
+  sessionToken = "";
+  sessionExpiresAt = 0;
+  if (sessionExpiryTimer){ clearTimeout(sessionExpiryTimer); sessionExpiryTimer = null; }
+}
+function invalidateSession(message){
+  clearSession();
+  resetTurnstile();
+  if (message){
+    els.rateNotice.textContent = message;
+    els.rateNotice.className = "notice warn show";
+  }
+  refreshControls();
+}
+/* Turnstileトークンは単回使用のため、成功したら即座に
+   POST /v1/session で短命セッションへ交換して使い回す。 */
+function exchangeTurnstileToken(token){
+  if (sessionPending) return;
+  sessionPending = true;
+  refreshControls();
+  fetchWithTimeout(apiBase + "/v1/session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ turnstile_token: token })
+  }).then(function(res){
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return res.json();
+  }).then(function(data){
+    if (!data || !data.session_token) throw new Error("session_token missing");
+    var ttl = Number(data.expires_in);
+    if (!isFinite(ttl) || ttl <= 0) ttl = 1800;
+    sessionToken = data.session_token;
+    /* 期限ぎりぎりの生成で401にならないよう60秒手前で失効扱い */
+    var usableMs = Math.max(0, (ttl - 60)) * 1000;
+    sessionExpiresAt = Date.now() + usableMs;
+    if (sessionExpiryTimer) clearTimeout(sessionExpiryTimer);
+    sessionExpiryTimer = setTimeout(function(){
+      invalidateSession("認証の有効期限が切れました。Turnstileを再確認してください。");
+    }, usableMs);
+    turnstileToken = ""; // 交換済み（単回使用）
+    sessionExchangeFailures = 0;
+  }).catch(function(){
+    clearSession();
+    sessionExchangeFailures++;
+    els.rateNotice.textContent = "認証セッションを取得できませんでした。Turnstileを再確認してください。";
+    els.rateNotice.className = "notice warn show";
+    /* 自動リセット→再検証→失敗の無限ループを避け、再試行は1回まで */
+    if (sessionExchangeFailures <= 1) resetTurnstile();
+  }).finally(function(){
+    sessionPending = false;
+    refreshControls();
+  });
+}
 function setupTurnstile(){
   if (!turnstileSiteKey){
     els.turnstileBox.className = "";
     els.turnstileBox.innerHTML = "";
     turnstileToken = "";
     turnstileWidgetId = null;
+    clearSession();
     refreshControls();
     return;
   }
@@ -795,7 +857,7 @@ function setupTurnstile(){
     els.turnstileBox.innerHTML = "";
     turnstileWidgetId = window.turnstile.render(els.turnstileBox, {
       sitekey: turnstileSiteKey,
-      callback: function(token){ turnstileToken = token; refreshControls(); },
+      callback: function(token){ turnstileToken = token; exchangeTurnstileToken(token); },
       "expired-callback": function(){ turnstileToken = ""; refreshControls(); },
       "error-callback": function(){ turnstileToken = ""; refreshControls(); }
     });
@@ -1000,14 +1062,17 @@ function renderProgress(){
 
 function synthesizeOnce(text, speaker, styleId){
   var headers = { "Content-Type": "application/json" };
-  if (turnstileToken) headers["X-Turnstile-Token"] = turnstileToken;
+  if (hasValidSession()) headers["X-Session-Token"] = sessionToken;
   var payload = { text: text, speaker_uuid: speaker.uuid, style_id: styleId };
-  if (turnstileToken) payload.turnstile_token = turnstileToken;
   return fetchWithTimeout(apiBase + "/v1/synthesize", {
     method: "POST", headers: headers, body: JSON.stringify(payload)
   }).then(function(res){
     if (res.status === 429){
       var err = new Error("rate-limited"); err.code = 429; throw err;
+    }
+    if (res.status === 401){
+      invalidateSession("認証の有効期限が切れました。Turnstileを再確認してから、もう一度生成してください。");
+      var err401 = new Error("認証の有効期限が切れました"); err401.code = 401; throw err401;
     }
     if (!res.ok){
       var err2 = new Error("HTTP " + res.status); err2.code = res.status; throw err2;
@@ -1097,7 +1162,6 @@ function runGeneration(){
 
   return chain.then(function(){
     generating = false;
-    if (turnstileSiteKey) resetTurnstile();
     renderItems();
     refreshControls();
     updateCacheUsage();
@@ -1153,7 +1217,6 @@ els.sampleBtn.addEventListener("click", function(){
       els.rateNotice.className = "notice warn show";
     }
   }).finally(function(){
-    if (turnstileSiteKey) resetTurnstile();
     refreshControls();
   });
 });
@@ -1348,7 +1411,7 @@ function renderHistory(){
    ================================================================ */
 function refreshControls(){
   var parts = currentSplit();
-  var turnstileOk = !turnstileSiteKey || !!turnstileToken;
+  var turnstileOk = !turnstileSiteKey || hasValidSession();
   var canGenerate = apiReady && !!currentSpeaker() && parts.length > 0 &&
                     parts.length <= CONFIG.MAX_ITEMS && !generating && turnstileOk;
   els.generateBtn.disabled = !canGenerate;
