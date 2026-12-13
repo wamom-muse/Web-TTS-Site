@@ -67,7 +67,7 @@
   .grid{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
   @media (min-width:920px){.grid{grid-template-columns:minmax(0,6fr) minmax(0,5fr)}}
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px}
-  .panel h2{font-size:16px;font-weight:900;margin:0 0 4px;letter-spacing:.02em}
+  .panel h2{font-size:16px;font-weight:900;margin:0 0 16px;letter-spacing:.02em}
   .panel .sub{font-size:13px;color:var(--muted);margin:0 0 16px}
 
   label.field{display:block;font-size:13px;font-weight:700;margin:0 0 6px}
@@ -189,7 +189,7 @@
     <div class="wave" aria-hidden="true">
       <i style="height:8px"></i><i style="height:16px"></i><i style="height:24px"></i><i style="height:12px"></i><i style="height:20px"></i><i style="height:9px"></i><i style="height:15px"></i>
     </div>
-    <p class="lead"><strong>テキストを入力して、音声を生成・再生・ダウンロード</strong>できます。文章は文ごとに分割して合成し、同じ文はキャッシュから再利用します。</p>
+    <p class="lead"><strong>Text to Speech</strong></p>
     <div class="status checking" id="api-status" role="status">
       <span class="dot" aria-hidden="true"></span>
       <span id="api-status-text">生成サーバーを確認中…</span>
@@ -201,7 +201,6 @@
     <!-- ===== 入力 ===== -->
     <section class="panel" aria-labelledby="input-h">
       <h2 id="input-h">テキストから音声を合成</h2>
-      <p class="sub">話者と表情を選んで、読み上げたい文章を入力してください。音高・抑揚などの微調整はありません。</p>
 
       <div class="speaker-row">
         <div>
@@ -258,7 +257,6 @@
     <!-- ===== 出力 ===== -->
     <section class="panel" aria-labelledby="output-h">
       <h2 id="output-h">生成結果</h2>
-      <p class="sub">生成が終わった文から順に再生できます。全体再生は文の順番に続けて流します。</p>
 
       <div class="player">
         <button type="button" class="btn" id="play-all-btn" disabled>
@@ -297,7 +295,7 @@
           全体をWAVでダウンロード
         </button>
       </div>
-      <p class="sub" style="margin:10px 0 0">再生速度はダウンロードする音声には反映されません（等速のWAVです）。</p>
+      <p class="sub" style="margin:10px 0 0">再生速度はダウンロードする音声には反映されません。</p>
 
       <div class="history" id="history-box" hidden>
         <h3 style="font-size:13px;font-weight:700;color:var(--muted);margin:0 0 8px">このセッションの生成履歴</h3>
@@ -307,7 +305,7 @@
   </div>
 
   <footer>
-    <p><strong>入力テキストについて：</strong>音声合成のためサーバーへ送信され、同じ文を再利用するためにキャッシュ（テキストのメタデータ含む）に残ります。個人情報や秘密の内容は入力しないでください。</p>
+    <p><strong>入力テキストについて：</strong>音声合成のためサーバーへ送信され、同じ文を再利用するためにキャッシュされます。</p>
     <p><strong>利用条件：</strong>生成した音声の利用は、COEIROINKおよび話者の利用条件に従ってください。混雑時は生成に時間がかかる場合があります。短時間に大量の生成を行うと、しばらく待機をお願いすることがあります。</p>
     <p>tts.wamom.f5.si</p>
   </footer>
@@ -329,7 +327,6 @@
           <button type="button" class="btn small" id="cache-limit-apply">適用</button>
           <span class="cache-meter" id="cache-limit-msg" role="status"></span>
         </div>
-        <p class="sub" style="margin:6px 0 0">既定は100MB。このブラウザにだけ保存され、変更すると上限を超えた分は古い順に削除されます。</p>
       </div>
       <div class="row">
         <a href="/admin" id="admin-login-link">管理者ログイン</a>
