@@ -713,15 +713,15 @@ function checkApi(){
     }
     if (healthOk && speakers.length){
       apiReady = true;
-      setApiStatus("ok", "生成サーバーに接続しています");
+      setApiStatus("ok", "オンライン");
     } else if (speakers.length && !healthOk){
       apiReady = false;
-      setApiStatus("ng", "生成サーバーに接続できません");
+      setApiStatus("ng", "オフライン");
     } else {
       apiReady = false;
       speakers = [];
       renderSpeakers();
-      setApiStatus("ng", "生成サーバーに接続できません");
+      setApiStatus("ng", "オフライン");
     }
     refreshControls();
   });
